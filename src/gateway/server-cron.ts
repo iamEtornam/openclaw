@@ -6,6 +6,11 @@ import { runCronIsolatedAgentTurn } from "../cron/isolated-agent.js";
 import { appendCronRunLog, resolveCronRunLogPath } from "../cron/run-log.js";
 import { CronService } from "../cron/service.js";
 import { resolveCronStorePath } from "../cron/store.js";
+import {
+  VoiceCallSafetyTracker,
+  validateVoiceCallParams,
+  type VoiceCallSafetyConfig,
+} from "../cron/voice-call-safety.js";
 import { runHeartbeatOnce } from "../infra/heartbeat-runner.js";
 import { requestHeartbeatNow } from "../infra/heartbeat-wake.js";
 import { enqueueSystemEvent } from "../infra/system-events.js";
@@ -17,16 +22,24 @@ export type GatewayCronState = {
   cron: CronService;
   storePath: string;
   cronEnabled: boolean;
+  voiceCallSafety?: VoiceCallSafetyTracker;
 };
 
 export function buildGatewayCronService(params: {
   cfg: ReturnType<typeof loadConfig>;
   deps: CliDeps;
   broadcast: (event: string, payload: unknown, opts?: { dropIfSlow?: boolean }) => void;
+  invokeVoiceCall?: (params: {
+    to: string;
+    message: string;
+    mode?: "notify" | "conversation";
+  }) => Promise<{ success: boolean; callId?: string; error?: string }>;
+  voiceCallSafetyConfig?: VoiceCallSafetyConfig;
 }): GatewayCronState {
   const cronLogger = getChildLogger({ module: "cron" });
   const storePath = resolveCronStorePath(params.cfg.cron?.store);
   const cronEnabled = process.env.OPENCLAW_SKIP_CRON !== "1" && params.cfg.cron?.enabled !== false;
+  const voiceCallSafety = new VoiceCallSafetyTracker(params.voiceCallSafetyConfig);
 
   const resolveCronAgent = (requested?: string | null) => {
     const runtimeConfig = loadConfig();
@@ -75,6 +88,62 @@ export function buildGatewayCronService(params: {
         lane: "cron",
       });
     },
+    runVoiceCall: params.invokeVoiceCall
+      ? async ({ job, to, message, mode }) => {
+          try {
+            // Validate parameters
+            const validation = validateVoiceCallParams({ to, message, mode });
+            if (!validation.valid) {
+              return {
+                status: "error",
+                summary: "Voice call validation failed",
+                error: validation.errors.join("; "),
+              };
+            }
+
+            // Check rate limits
+            const rateCheck = voiceCallSafety.checkRateLimit(to, job.id);
+            if (!rateCheck.allowed) {
+              cronLogger.warn(
+                { jobId: job.id, jobName: job.name, to, reason: rateCheck.reason },
+                "cron: voice call blocked by rate limit",
+              );
+              return {
+                status: "skipped",
+                summary: "Rate limit exceeded",
+                error: rateCheck.reason,
+              };
+            }
+
+            // Initiate the call
+            const result = await params.invokeVoiceCall!({
+              to,
+              message,
+              mode,
+            });
+
+            // Record the call for rate limiting
+            if (result.success) {
+              voiceCallSafety.recordCall(to, job.id);
+            }
+
+            return {
+              status: result.success ? "ok" : "error",
+              summary: result.success
+                ? `Voice call initiated to ${to}, callId: ${result.callId}`
+                : result.error || "Voice call failed",
+              error: result.error,
+              callId: result.callId,
+            };
+          } catch (err) {
+            return {
+              status: "error",
+              summary: "Voice call failed",
+              error: err instanceof Error ? err.message : String(err),
+            };
+          }
+        }
+      : undefined,
     log: getChildLogger({ module: "cron", storePath }),
     onEvent: (evt) => {
       params.broadcast("cron", evt, { dropIfSlow: true });
@@ -102,5 +171,5 @@ export function buildGatewayCronService(params: {
     },
   });
 
-  return { cron, storePath, cronEnabled };
+  return { cron, storePath, cronEnabled, voiceCallSafety };
 }

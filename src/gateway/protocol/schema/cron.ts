@@ -50,6 +50,16 @@ export const CronPayloadSchema = Type.Union([
     },
     { additionalProperties: false },
   ),
+  Type.Object(
+    {
+      kind: Type.Literal("voiceCall"),
+      to: NonEmptyString,
+      message: NonEmptyString,
+      mode: Type.Optional(Type.Union([Type.Literal("notify"), Type.Literal("conversation")])),
+      timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1 })),
+    },
+    { additionalProperties: false },
+  ),
 ]);
 
 export const CronPayloadPatchSchema = Type.Union([
@@ -72,6 +82,16 @@ export const CronPayloadPatchSchema = Type.Union([
       channel: Type.Optional(Type.String()),
       to: Type.Optional(Type.String()),
       bestEffortDeliver: Type.Optional(Type.Boolean()),
+    },
+    { additionalProperties: false },
+  ),
+  Type.Object(
+    {
+      kind: Type.Literal("voiceCall"),
+      to: Type.Optional(NonEmptyString),
+      message: Type.Optional(NonEmptyString),
+      mode: Type.Optional(Type.Union([Type.Literal("notify"), Type.Literal("conversation")])),
+      timeoutSeconds: Type.Optional(Type.Integer({ minimum: 1 })),
     },
     { additionalProperties: false },
   ),

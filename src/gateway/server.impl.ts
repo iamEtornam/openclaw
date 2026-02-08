@@ -376,6 +376,33 @@ export async function startGatewayServer(
     cfg: cfgAtStart,
     deps,
     broadcast,
+    invokeVoiceCall: async ({ to, message, mode }) => {
+      const handler = pluginRegistry.gatewayHandlers["voicecall.initiate"];
+      if (!handler) {
+        return { success: false, error: "voice-call plugin not available" };
+      }
+      return new Promise((resolve) => {
+        const respond = (success: boolean, payload?: unknown) => {
+          if (success && payload && typeof payload === "object") {
+            const result = payload as { callId?: string; initiated?: boolean; error?: string };
+            resolve({
+              success: true,
+              callId: result.callId,
+              error: result.error,
+            });
+          } else {
+            resolve({
+              success: false,
+              error:
+                payload && typeof payload === "object"
+                  ? (payload as { error?: string }).error || "initiate failed"
+                  : "initiate failed",
+            });
+          }
+        };
+        handler({ params: { to, message, mode }, respond, client: null });
+      });
+    },
   });
   let { cron, storePath: cronStorePath } = cronState;
 

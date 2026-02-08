@@ -413,6 +413,49 @@ async function executeJobCore(
     }
   }
 
+  // Handle voice call payload
+  if (job.payload.kind === "voiceCall") {
+    if (!state.deps.runVoiceCall) {
+      return {
+        status: "skipped",
+        error: "voice-call plugin not available or not configured",
+      };
+    }
+
+    const { to, message, mode } = job.payload;
+    if (!to || !message) {
+      return {
+        status: "skipped",
+        error: "voiceCall payload requires 'to' and 'message' fields",
+      };
+    }
+
+    const res = await state.deps.runVoiceCall({
+      job,
+      to,
+      message,
+      mode,
+    });
+
+    // Post a summary back to the main session
+    const summaryText = res.summary?.trim() || `Voice call to ${to}`;
+    if (summaryText) {
+      const prefix = "Cron (voice)";
+      const label =
+        res.status === "error" ? `${prefix} failed: ${summaryText}` : `${prefix}: ${summaryText}`;
+      state.deps.enqueueSystemEvent(label, { agentId: job.agentId });
+      if (job.wakeMode === "now") {
+        state.deps.requestHeartbeatNow({ reason: `cron:${job.id}` });
+      }
+    }
+
+    return {
+      status: res.status,
+      error: res.error,
+      summary: res.summary,
+    };
+  }
+
   if (job.payload.kind !== "agentTurn") {
     return { status: "skipped", error: "isolated job requires payload.kind=agentTurn" };
   }

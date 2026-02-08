@@ -38,6 +38,18 @@ export type CronServiceDeps = {
     sessionId?: string;
     sessionKey?: string;
   }>;
+  /** Initiate a voice call (optional, for voice-call plugin integration) */
+  runVoiceCall?: (params: {
+    job: CronJob;
+    to: string;
+    message: string;
+    mode?: "notify" | "conversation";
+  }) => Promise<{
+    status: "ok" | "error" | "skipped";
+    summary?: string;
+    error?: string;
+    callId?: string;
+  }>;
   onEvent?: (evt: CronEvent) => void;
 };
 

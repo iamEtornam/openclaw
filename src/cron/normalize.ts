@@ -71,6 +71,8 @@ function coercePayload(payload: UnknownRecord) {
     next.kind = "agentTurn";
   } else if (kindRaw === "systemevent") {
     next.kind = "systemEvent";
+  } else if (kindRaw === "voicecall") {
+    next.kind = "voiceCall";
   } else if (kindRaw) {
     next.kind = kindRaw;
   }
@@ -431,7 +433,7 @@ export function normalizeCronJobInput(
       if (kind === "systemEvent") {
         next.sessionTarget = "main";
       }
-      if (kind === "agentTurn") {
+      if (kind === "agentTurn" || kind === "voiceCall") {
         next.sessionTarget = "isolated";
       }
     }

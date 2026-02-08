@@ -35,8 +35,12 @@ export function assertSupportedJobSpec(job: Pick<CronJob, "sessionTarget" | "pay
   if (job.sessionTarget === "main" && job.payload.kind !== "systemEvent") {
     throw new Error('main cron jobs require payload.kind="systemEvent"');
   }
-  if (job.sessionTarget === "isolated" && job.payload.kind !== "agentTurn") {
-    throw new Error('isolated cron jobs require payload.kind="agentTurn"');
+  if (
+    job.sessionTarget === "isolated" &&
+    job.payload.kind !== "agentTurn" &&
+    job.payload.kind !== "voiceCall"
+  ) {
+    throw new Error('isolated cron jobs require payload.kind="agentTurn" or "voiceCall"');
   }
 }
 
@@ -255,6 +259,26 @@ function mergeCronPayload(existing: CronPayload, patch: CronPayloadPatch): CronP
     return { kind: "systemEvent", text };
   }
 
+  if (patch.kind === "voiceCall") {
+    if (existing.kind !== "voiceCall") {
+      return buildPayloadFromPatch(patch);
+    }
+    const next: Extract<CronPayload, { kind: "voiceCall" }> = { ...existing };
+    if (typeof patch.to === "string") {
+      next.to = patch.to;
+    }
+    if (typeof patch.message === "string") {
+      next.message = patch.message;
+    }
+    if (patch.mode === "notify" || patch.mode === "conversation") {
+      next.mode = patch.mode;
+    }
+    if (typeof patch.timeoutSeconds === "number") {
+      next.timeoutSeconds = patch.timeoutSeconds;
+    }
+    return next;
+  }
+
   if (existing.kind !== "agentTurn") {
     return buildPayloadFromPatch(patch);
   }
@@ -337,6 +361,22 @@ function buildPayloadFromPatch(patch: CronPayloadPatch): CronPayload {
       throw new Error('cron.update payload.kind="systemEvent" requires text');
     }
     return { kind: "systemEvent", text: patch.text };
+  }
+
+  if (patch.kind === "voiceCall") {
+    if (typeof patch.to !== "string" || patch.to.length === 0) {
+      throw new Error('cron.update payload.kind="voiceCall" requires to');
+    }
+    if (typeof patch.message !== "string" || patch.message.length === 0) {
+      throw new Error('cron.update payload.kind="voiceCall" requires message');
+    }
+    return {
+      kind: "voiceCall",
+      to: patch.to,
+      message: patch.message,
+      mode: patch.mode,
+      timeoutSeconds: patch.timeoutSeconds,
+    };
   }
 
   if (typeof patch.message !== "string" || patch.message.length === 0) {

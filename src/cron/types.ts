@@ -35,6 +35,17 @@ export type CronPayload =
       channel?: CronMessageChannel;
       to?: string;
       bestEffortDeliver?: boolean;
+    }
+  | {
+      kind: "voiceCall";
+      /** Phone number to call (E.164 format) */
+      to: string;
+      /** Message to speak when call connects */
+      message: string;
+      /** Call mode: notify (one-way) or conversation (interactive) */
+      mode?: "notify" | "conversation";
+      /** Optional timeout for call in seconds */
+      timeoutSeconds?: number;
     };
 
 export type CronPayloadPatch =
@@ -50,6 +61,13 @@ export type CronPayloadPatch =
       channel?: CronMessageChannel;
       to?: string;
       bestEffortDeliver?: boolean;
+    }
+  | {
+      kind: "voiceCall";
+      to?: string;
+      message?: string;
+      mode?: "notify" | "conversation";
+      timeoutSeconds?: number;
     };
 
 export type CronJobState = {
